@@ -7,7 +7,7 @@ shutil.rmtree(STATE, ignore_errors=True); os.makedirs(STATE)
 CHAT = -1001234567890
 # An existing single-gateway install: 📢 LongFast is thread 5, a DM topic with šime exists.
 json.dump({"ch:0": 5, "gateway": 7, "dm:1554098974": 9}, open(f"{STATE}/topics-{CHAT}.json", "w"))
-os.environ.update(TG_TOKEN="123:TESTTOKEN", TG_CHAT_ID=str(CHAT), MESH_NODE_ID="a1b2c3d4",
+os.environ.update(MESH_STATS="0", TG_TOKEN="123:TESTTOKEN", TG_CHAT_ID=str(CHAT), MESH_NODE_ID="a1b2c3d4",
                   MESH_HOST="10.9.9.9", MESH_PLACE="Home", MESH_GATEWAYS="Cabin=b5e6f708@10.8.8.8",
                   STATE_DIR=STATE, MESH_DOWN_NOTICE_S="3", MESH_MY_NODES="c0ffee34")
 sys.path.insert(0, os.path.dirname(P))  # bridge.py

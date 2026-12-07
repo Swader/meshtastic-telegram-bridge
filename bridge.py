@@ -65,6 +65,9 @@ import meshtastic.serial_interface
 import meshtastic.tcp_interface
 from meshtastic.protobuf import mesh_pb2, portnums_pb2
 
+import mesh_stats
+import s3put
+
 BROADCAST = 0xFFFFFFFF
 TEXT_PORT = portnums_pb2.PortNum.TEXT_MESSAGE_APP
 TRACE_PORT = portnums_pb2.PortNum.TRACEROUTE_APP
@@ -171,6 +174,9 @@ def read_gateways():
 GATEWAYS = read_gateways()
 MULTI = len(GATEWAYS) > 1
 GATEWAY_NUMS = {g.num for g in GATEWAYS}
+# Channel-use statistics (mesh_stats.py), on unless MESH_STATS=0. Collecting sends nothing
+# over the air; publishing needs STATS_OUT_DIR or STATS_S3_PREFIX.
+STATS = mesh_stats.Store() if env("MESH_STATS", "1") != "0" else None
 
 
 def scrub(text):
@@ -295,35 +301,13 @@ class MediaError(Exception):
 
 
 def s3_put(key, body, content_type, file_name=""):
-    """Upload one object to the media bucket (S3 API, signature v4)."""
-    url = f"{MEDIA_S3_ENDPOINT}/{MEDIA_BUCKET}/{urllib.parse.quote(key)}"
-    host = urllib.parse.urlsplit(url).netloc
-    now = datetime.datetime.now(datetime.timezone.utc)
-    amz_date, day = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
-    payload = hashlib.sha256(body).hexdigest()
+    """Upload one object to the media bucket."""
     inline = content_type.split("/")[0] in ("image", "video", "audio")
     ascii_name = "".join(c if c.isascii() and c.isprintable() and c not in '"\\' else "_"
                          for c in file_name)
-    headers = {"host": host, "content-type": content_type, "x-amz-content-sha256": payload,
-               "x-amz-date": amz_date,
-               "content-disposition": ("inline" if inline else "attachment")
-               + (f'; filename="{ascii_name}"' if ascii_name else "")}
-    signed = ";".join(sorted(headers))
-    canonical = "\n".join(["PUT", urllib.parse.urlsplit(url).path, "",
-                           *(f"{k}:{headers[k]}" for k in sorted(headers)), "", signed, payload])
-    scope = f"{day}/auto/s3/aws4_request"
-    to_sign = "\n".join(["AWS4-HMAC-SHA256", amz_date, scope,
-                         hashlib.sha256(canonical.encode()).hexdigest()])
-    k = ("AWS4" + MEDIA_S3_SECRET).encode()
-    for part in (day, "auto", "s3", "aws4_request"):
-        k = hmac.new(k, part.encode(), hashlib.sha256).digest()
-    signature = hmac.new(k, to_sign.encode(), hashlib.sha256).hexdigest()
-    headers["authorization"] = (f"AWS4-HMAC-SHA256 Credential={MEDIA_S3_KEY}/{scope}, "
-                                f"SignedHeaders={signed}, Signature={signature}")
-    del headers["host"]
-    r = requests.put(url, data=body, headers=headers, timeout=180)
-    if r.status_code >= 300:
-        raise RuntimeError(f"upload failed: HTTP {r.status_code} {r.text[:200]}")
+    disposition = ("inline" if inline else "attachment") + (f'; filename="{ascii_name}"' if ascii_name else "")
+    s3put.put(MEDIA_S3_ENDPOINT, MEDIA_BUCKET, MEDIA_S3_KEY, MEDIA_S3_SECRET, key, body,
+              content_type, {"content-disposition": disposition})
 
 
 def new_media_key():
@@ -762,6 +746,8 @@ class Mesh:
         self.react_lock = threading.Lock()
         self.maps_dirty = False
         self.load_maps()
+        self.stats = mesh_stats.GatewayStats(STATS, self.node_id, self.gw.place) if STATS else None
+        self.last_sample = 0.0
         pub.subscribe(self.on_receive, "meshtastic.receive")
         pub.subscribe(self.on_lost, "meshtastic.connection.lost")
 
@@ -845,6 +831,12 @@ class Mesh:
             os.makedirs(STATE_DIR, exist_ok=True)
             with open(self.gw.state_file, "w") as f:
                 f.write(host)
+            if self.stats:
+                try:
+                    self.stats.on_connect(iface)
+                except Exception as e:
+                    log.warning("stats: %s", e)
+            self.last_sample = 0.0
             self.ready.set()
             return
         raise RuntimeError(f"gateway node {self.node_id} not found")
@@ -935,7 +927,10 @@ class Mesh:
                 first, notice, delay = False, None, 5
                 self.mark_up()
                 last_beat = time.time()
-                while not self.lost.wait(30):
+                while not self.lost.wait(min(30, mesh_stats.SAMPLE_S)):
+                    if self.stats and time.time() - self.last_sample >= mesh_stats.SAMPLE_S:
+                        self.last_sample = time.time()
+                        self.stats.request(self.iface)
                     self.mark_up()
                     self.save_maps()
                     self.expire_pending()
@@ -1042,6 +1037,11 @@ class Mesh:
         if interface is not self.iface:
             return
         self.last_rx = time.time()
+        if self.stats:
+            try:
+                self.stats.on_packet(packet, interface)
+            except Exception as e:
+                log.warning("stats: %s", e)
         d = packet.get("decoded") or {}
         if d.get("portnum") != "TEXT_MESSAGE_APP":
             return
@@ -1812,6 +1812,11 @@ def main():
     log.info("gateways: %s", ", ".join(f"{g.place} {g.node_id}" + (f" at {g.host}" if g.host else "")
                                        for g in GATEWAYS))
     log.info("media uploads %s", f"go to {MEDIA_BASE_URL}" if MEDIA_ON else "are off (MEDIA_* not set)")
+    if STATS:
+        publisher = mesh_stats.Publisher(STATS)
+        log.info("channel stats in %s; publishing to %s", STATS.path, publisher.describe())
+        if publisher.enabled:
+            publisher.start()
 
     def fatal(fn):  # a dead loop must take the process down so systemd restarts it
         def run():

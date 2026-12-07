@@ -22,6 +22,7 @@ It is one Python file plus small helpers, runs as a systemd user service, and is
 - **Mentions:** a channel message naming your node, or replying to it, tags you in Telegram. Telegram notifies you of a tag even in a muted topic.
 - **Media:** photos, videos, voice messages and files are stripped of location and other metadata, uploaded to an S3-compatible bucket, and sent to the mesh as short links. This is optional.
 - **Several gateways:** nodes in different places can share one group. Each place gets its own topics, and a reply goes out from the gateway that heard the original.
+- **Channel dashboard:** a public page showing how busy the radio channel is at each gateway, what fills it, how far packets travel and which nodes are loudest. It keeps months of history, and others can run their own and compare. See [Channel dashboard](#channel-dashboard).
 - **Remote nodes:** `node_relay.py` serves a node plugged into another machine (USB or the same LAN), so one bridge can serve nodes in several places.
 - **Reconnects** to the node and to Telegram on its own. It finds a node whose IP changed by scanning the LAN for its node ID, and posts in 🛰 Gateway only about outages longer than a few minutes.
 
@@ -90,6 +91,11 @@ All of these go in `~/.config/meshtastic-telegram/env`.
 | `MEDIA_BASE_URL` | The bucket's public address, which the links start with. Uploads are off while it is empty. |
 | `MEDIA_KEEP_DAYS` | Optional. How many days your bucket keeps files, if it has a lifecycle rule. `/help` then tells people when links stop working. |
 | `STATE_DIR` | Where topics and message links are kept (default `~/.local/state/meshtastic-telegram`). |
+| `MESH_STATS` | `0` turns off channel statistics (on by default; collecting sends nothing over the air). |
+| `STATS_S3_PREFIX` | Publish the dashboard to the media bucket under this prefix, e.g. `dash/`. Uses `MEDIA_S3_*` unless `STATS_S3_ENDPOINT`, `STATS_S3_BUCKET`, `STATS_S3_KEY` and `STATS_S3_SECRET` are set. |
+| `STATS_OUT_DIR` | Or write the dashboard to this folder, for any web server. |
+| `STATS_TITLE`, `STATS_HIDE_NAMES` | The dashboard's title; `1` lists nodes by ID only. |
+| `STATS_SAMPLE_S`, `STATS_PUBLISH_S`, `STATS_KEEP_DAYS`, `STATS_DB` | Sample every 60 s, publish every 300 s, keep per-packet rows 400 days (minute samples are kept), and the database path. |
 
 ## Using it
 
@@ -116,6 +122,34 @@ Notes:
   - A bot can download at most 20 MB from Telegram, so bigger files are refused with a note.
   - Anyone with a link can open the file. A lifecycle rule on the bucket, such as deleting files after 30 days, keeps it small. Set `MEDIA_KEEP_DAYS` to match.
   - Stickers, locations, contacts and polls stay in Telegram.
+
+## Channel dashboard
+
+LoRa is a shared, slow channel: LongFast carries about one kilobit per second for everyone in range, and every relay repeats each broadcast. The dashboard shows how close a mesh is to full.
+
+- **Every minute** the bridge asks each gateway node for its own statistics. The request is addressed to the node itself and never goes on air. The node reports its *channel utilization*: the share of the last minute its radio heard any LoRa signal on the frequency, decodable or not, its own sending included. Above 25%, Meshtastic nodes start skipping their automatic broadcasts. It also reports its noise floor and its packet counters: received, garbled, duplicates, relayed.
+- **Every packet** the node passes on (channel broadcasts and messages to it) is logged with its sender, type, hops, signal and time on air, computed as the firmware does. Message text and positions are never stored.
+- **Every 5 minutes** `stats.json` and `dashboard/index.html` are published.
+
+The page shows, per gateway and for the last 24 hours, 7 days, 30 days or all time:
+
+- how busy the channel is now, on average and in its busiest hour
+- packets per hour, and how many times each packet arrives (flooding at work)
+- channel busy over time, and by weekday and hour
+- what fills the air: each packet type, repeated copies, the gateway's own sending, and what the radio heard but could not decode (other channels, other people's DMs, collisions)
+- how many hops packets took, and the loudest nodes
+
+Publish it by setting `STATS_S3_PREFIX=dash/` (the page is then at `MEDIA_BASE_URL/dash/index.html`) or `STATS_OUT_DIR`.
+
+**Without the Telegram bridge**, `mesh_stats.py` collects and publishes on its own. It only needs `meshtastic` and, to upload, `requests`:
+
+```bash
+STATS_OUT_DIR=/var/www/mesh .venv/bin/python mesh_stats.py --node Home=192.168.1.20 --node Cabin=serial:/dev/ttyACM0
+```
+
+A node serves one API client at a time, so run either `mesh_stats.py` or the bridge for a node, not both.
+
+**Comparing meshes.** The page can show several deployments side by side: open it with `?src=` and a comma-separated list of `stats.json` addresses. Each bucket must allow cross-origin `GET` (a CORS rule) for this. If you run one, open an issue with your address.
 
 ## Several gateways
 
@@ -162,6 +196,7 @@ Keep the relay on `127.0.0.1` and reach it through an SSH tunnel from the bridge
 ```bash
 .venv/bin/python tests/test_single.py
 .venv/bin/python tests/test_multi.py
+.venv/bin/python tests/test_stats.py
 ```
 
 ## License

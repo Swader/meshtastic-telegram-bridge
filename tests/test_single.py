@@ -4,7 +4,7 @@ import tempfile
 P = os.path.dirname(os.path.abspath(__file__))
 STATE = tempfile.mkdtemp(prefix="bridge-test-")
 shutil.rmtree(STATE, ignore_errors=True)
-os.environ.update(TG_TOKEN="123:TESTTOKEN", TG_CHAT_ID="-1001234567890", MESH_NODE_ID="a1b2c3d4",
+os.environ.update(MESH_STATS="0", TG_TOKEN="123:TESTTOKEN", TG_CHAT_ID="-1001234567890", MESH_NODE_ID="a1b2c3d4",
                   MESH_HOST="10.9.9.9", STATE_DIR=STATE, MESH_DOWN_NOTICE_S="3",
                   MESH_ALIASES="d00d4416=Roof node (SenseCAP)")
 sys.path.insert(0, os.path.dirname(P))  # bridge.py

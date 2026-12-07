@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesh channel use</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff; --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --series-1: #257de0; --muted: #b5b5b5; --wash: rgba(37,125,224,0.10);
+  --seq-1: #84b9f3; --seq-2: #519ced; --seq-3: #257de0; --seq-4: #1b64be; --seq-5: #0f4a96;
+  --empty: #f1f1f1; --warn-ink: #8a5a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --series-1: #338ced; --muted: #5a5a5a; --wash: rgba(51,140,237,0.14);
+    --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #338ced; --seq-4: #6aabf1; --seq-5: #9dc8f7;
+    --empty: #222222; --warn-ink: #fbb315;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+  --series-1: #338ced; --muted: #5a5a5a; --wash: rgba(51,140,237,0.14);
+  --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #338ced; --seq-4: #6aabf1; --seq-5: #9dc8f7;
+  --empty: #222222; --warn-ink: #fbb315;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh; padding: 24px 16px 48px; }
+.wrap { max-width: 1080px; margin: 0 auto; }
+h1 { font-size: 24px; font-weight: 600; margin: 0 0 4px; }
+.lede { color: var(--text-secondary); margin: 0 0 16px; max-width: 760px; line-height: 1.45; }
+.filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-1); }
+.seg button { font: inherit; font-size: 14px; padding: 7px 14px; border: 0; background: transparent; color: var(--text-primary); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { font-weight: 600; background: var(--wash); }
+.seg button:focus-visible { outline: 2px solid var(--series-1); outline-offset: -2px; }
+.updated { color: var(--text-secondary); font-size: 13px; }
+.place { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 24px; }
+.place.loading { opacity: 0.6; }
+.place h2 { font-size: 20px; font-weight: 600; margin: 0; }
+.meta { color: var(--text-secondary); font-size: 13px; margin: 4px 0 16px; line-height: 1.5; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.tile { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.tile .label { font-size: 13px; color: var(--text-secondary); }
+.tile .value { font-size: 26px; font-weight: 600; margin-top: 2px; }
+.tile .sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+.chart { margin-bottom: 24px; }
+.chart h3 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+.chart .sub { font-size: 13px; color: var(--text-secondary); margin: 0 0 8px; line-height: 1.4; }
+.plot { position: relative; width: 100%; }
+.plot svg { display: block; width: 100%; overflow: visible; }
+.plot svg:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; border-radius: 4px; }
+.tick { font-size: 11px; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dlabel { font-size: 12px; fill: var(--text-primary); }
+.note { font-size: 12px; color: var(--text-secondary); }
+.empty { color: var(--text-secondary); font-size: 14px; padding: 24px 0; }
+details.tv { margin-top: 6px; font-size: 13px; }
+details.tv summary { color: var(--text-secondary); cursor: pointer; }
+.tablewrap { max-height: 320px; overflow: auto; margin-top: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+th { color: var(--text-secondary); font-weight: 500; position: sticky; top: 0; background: var(--surface-1); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.meter { display: inline-block; width: 90px; height: 8px; border-radius: 4px; background: var(--wash); vertical-align: middle; margin-right: 8px; }
+.meter > span { display: block; height: 8px; border-radius: 4px; background: var(--series-1); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-top: 8px; align-items: center; }
+.sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.12); display: none; max-width: 280px; }
+#tip .tv-val { font-weight: 600; }
+#tip .tv-lab { color: var(--text-secondary); }
+#tip .key { display: inline-block; width: 12px; height: 2px; background: var(--series-1); vertical-align: middle; margin-right: 6px; }
+footer { color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
+footer a, .meta a { color: inherit; }
+.warn { color: var(--warn-ink); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="wrap">
+    <h1 id="title">Mesh channel use</h1>
+    <p class="lede">How busy the LoRa channel is around each gateway, as its radio measures it: the share of time it hears any signal on the frequency, its own sending included. Above 25%, Meshtastic nodes start skipping their automatic broadcasts.</p>
+    <div class="filters">
+      <div class="seg" role="group" aria-label="Time range" id="ranges">
+        <button data-r="24h">24 hours</button><button data-r="7d">7 days</button><button data-r="30d">30 days</button><button data-r="all">All</button>
+      </div>
+      <span class="updated" id="updated"></span>
+    </div>
+    <div id="places"><p class="empty">Loading…</p></div>
+    <footer>
+      <p>Collected every minute from each gateway node's own counters; packet types and nodes come from the packets the node could decode. Message text and positions are never collected. Airtime per packet type is estimated from packet sizes; the radio's measure is the total.</p>
+      <p id="sources"></p>
+      <p>Made with <a href="https://github.com/Swader/meshtastic-telegram-bridge">meshtastic-telegram-bridge</a>. Run it for your own node and compare: add <code>?src=</code> with your <code>stats.json</code> address.</p>
+    </footer>
+  </div>
+  <div id="tip" role="status" aria-live="polite"></div>
+</div>
+<script>
+"use strict";
+const SVGNS = "http://www.w3.org/2000/svg";
+const RANGE_S = { "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400, "all": null };
+const TYPE_NAMES = {
+  TEXT_MESSAGE_APP: "Text messages", POSITION_APP: "Positions", NODEINFO_APP: "Node info",
+  TELEMETRY_APP: "Telemetry", ROUTING_APP: "Acks and routing", TRACEROUTE_APP: "Traceroutes",
+  NEIGHBORINFO_APP: "Neighbour info", STORE_FORWARD_APP: "Store and forward",
+  RANGE_TEST_APP: "Range tests", WAYPOINT_APP: "Waypoints", MAP_REPORT_APP: "Map reports",
+  ADMIN_APP: "Admin", PAXCOUNTER_APP: "Pax counter", ATAK_PLUGIN: "ATAK", DETECTION_SENSOR_APP: "Sensors",
+  ENCRYPTED: "Other channels (encrypted)", UNKNOWN: "Unknown",
+};
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const params = new URLSearchParams(location.search);
+const SOURCES = (params.get("src") || "stats.json").split(",").map(s => s.trim()).filter(Boolean);
+let range = params.get("range") in RANGE_S ? params.get("range") : "24h";
+let DATA = [];
+let DRAWS = [];  // chart draws, run once their containers are in the page
+
+// ---------- helpers
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+function svg(tag, attrs, text) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  return e;
+}
+const pct = v => v == null ? "–" : (v < 10 ? v.toFixed(1) : v.toFixed(0)) + "%";
+const num = v => v == null ? "–" : Math.round(v).toLocaleString();
+const hm = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const dayhm = t => new Date(t * 1000).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const day = t => new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+function dur(s) {
+  if (s < 90) return Math.round(s) + " s";
+  if (s < 5400) return Math.round(s / 60) + " min";
+  if (s < 2 * 86400) return (s / 3600).toFixed(1) + " h";
+  return (s / 86400).toFixed(1) + " days";
+}
+function ago(t, now) { return dur(Math.max(0, now - t)) + " ago"; }
+function niceMax(v) { for (const m of [10, 20, 30, 40, 50, 60, 80, 100]) if (v <= m) return m; return 100; }
+
+const tip = document.getElementById("tip");
+function showTip(x, y, rows) {
+  tip.replaceChildren();
+  rows.forEach((r, i) => {
+    const line = el("div");
+    if (r.key) line.append(el("span", { class: "key" }));
+    line.append(el("span", { class: r.value ? "tv-val" : "tv-lab", text: r.text }));
+    tip.append(line);
+  });
+  tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(window.innerWidth - w - 8, x + 14) + "px";
+  tip.style.top = Math.max(8, y - h - 12) + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+
+function tableView(headers, rows, numeric) {
+  const t = el("table");
+  const hr = el("tr");
+  headers.forEach((h, i) => hr.append(el("th", { class: numeric[i] ? "num" : "", text: h })));
+  t.append(el("thead", {}, hr));
+  const tb = el("tbody");
+  for (const r of rows) {
+    const tr = el("tr");
+    r.forEach((c, i) => tr.append(el("td", { class: numeric[i] ? "num" : "", text: c })));
+    tb.append(tr);
+  }
+  t.append(tb);
+  return el("details", { class: "tv" }, el("summary", { text: "Show as table" }), el("div", { class: "tablewrap" }, t));
+}
+
+// ---------- charts
+function lineChart(host, pts, t0, t1, step) {
+  // pts: [[t, avg, max]]; one series, so no legend; a 25% reference line.
+  const W = Math.max(280, host.clientWidth), H = 220, m = { l: 40, r: 12, t: 12, b: 26 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const top = niceMax(Math.max(30, ...pts.map(p => p[1] * 1.15)));
+  const x = t => m.l + (t - t0) / (t1 - t0) * iw, y = v => m.t + ih - v / top * ih;
+  const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, tabindex: 0, role: "img",
+    "aria-label": "Channel busy over time. Use left and right arrow keys to read values." });
+  for (let v = 0; v <= top; v += top <= 40 ? 10 : 20) {
+    s.append(svg("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }));
+    s.append(svg("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end", class: "tick" }, v + "%"));
+  }
+  // x ticks
+  const span = t1 - t0;
+  const tstep = span <= 2 * 86400 ? 4 * 3600 : span <= 8 * 86400 ? 86400 : span <= 35 * 86400 ? 5 * 86400 : 30 * 86400;
+  const first = new Date(t0 * 1000); first.setMinutes(0, 0, 0);
+  if (tstep >= 86400) first.setHours(0);
+  for (let t = first.getTime() / 1000; t <= t1; t += tstep) {
+    if (t < t0) continue;
+    const label = tstep < 86400 ? hm(t) : new Date(t * 1000).toLocaleDateString([], tstep >= 30 * 86400 ? { month: "short" } : { weekday: tstep === 86400 ? "short" : undefined, day: "numeric", month: "short" });
+    s.append(svg("text", { x: x(t), y: H - 6, "text-anchor": "middle", class: "tick" }, label));
+  }
+  // reference line at 25%
+  s.append(svg("line", { x1: m.l, x2: W - m.r, y1: y(25), y2: y(25), stroke: "var(--axis)", "stroke-width": 1 }));
+  s.append(svg("text", { x: W - m.r, y: y(25) - 5, "text-anchor": "end", class: "tick" }, "25%: nodes pause automatic broadcasts"));
+  // line + area, broken over gaps (gateway offline)
+  const runs = []; let cur = [];
+  for (const p of pts) {
+    if (cur.length && p[0] - cur[cur.length - 1][0] > 3 * step) { runs.push(cur); cur = []; }
+    cur.push(p);
+  }
+  if (cur.length) runs.push(cur);
+  for (const run of runs) {
+    const d = run.map((p, i) => (i ? "L" : "M") + x(p[0]).toFixed(1) + "," + y(p[1]).toFixed(1)).join("");
+    if (run.length > 1) {
+      s.append(svg("path", { d: d + `L${x(run[run.length - 1][0]).toFixed(1)},${y(0)}L${x(run[0][0]).toFixed(1)},${y(0)}Z`, fill: "var(--wash)", stroke: "none" }));
+      s.append(svg("path", { d, fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    } else {
+      s.append(svg("circle", { cx: x(run[0][0]), cy: y(run[0][1]), r: 3, fill: "var(--series-1)" }));
+    }
+  }
+  // end label: the latest value
+  const last = pts[pts.length - 1];
+  s.append(svg("circle", { cx: x(last[0]), cy: y(last[1]), r: 4, fill: "var(--series-1)", stroke: "var(--surface-1)", "stroke-width": 2 }));
+  // crosshair
+  const cross = svg("line", { y1: m.t, y2: m.t + ih, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+  const dot = svg("circle", { r: 4, fill: "var(--series-1)", stroke: "var(--surface-1)", "stroke-width": 2, visibility: "hidden" });
+  s.append(cross, dot);
+  const hit = svg("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" });
+  s.append(hit);
+  let idx = pts.length - 1;
+  function show(i, cx, cy) {
+    idx = Math.max(0, Math.min(pts.length - 1, i));
+    const p = pts[idx], px = x(p[0]);
+    cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", px); dot.setAttribute("cy", y(p[1])); dot.setAttribute("visibility", "visible");
+    const r = s.getBoundingClientRect();
+    const rows = [{ text: pct(p[1]) + " busy on average", value: true, key: true }, { text: "peak " + pct(p[2]) }, { text: (step >= 3600 ? "hour from " : "5 min from ") + dayhm(p[0]) }];
+    showTip(cx ?? r.left + px * r.width / W, cy ?? r.top + y(p[1]) * r.height / H, rows);
+  }
+  function nearest(evt) {
+    const r = s.getBoundingClientRect();
+    const t = t0 + ((evt.clientX - r.left) * W / r.width - m.l) / iw * (t1 - t0);
+    let lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pts[mid][0] < t) lo = mid; else hi = mid; }
+    return Math.abs(pts[lo][0] - t) < Math.abs(pts[hi][0] - t) ? lo : hi;
+  }
+  hit.addEventListener("pointermove", e => show(nearest(e), e.clientX, e.clientY));
+  hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); hideTip(); });
+  s.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); show(idx + (e.key === "ArrowRight" ? 1 : -1)); }
+  });
+  s.addEventListener("focus", () => show(idx));
+  s.addEventListener("blur", hideTip);
+  return s;
+}
+
+function heatmap(host, cells) {
+  // cells[day 0=Mon][hour] = [avg, n]
+  const bins = [5, 10, 15, 25];
+  const colors = ["var(--seq-1)", "var(--seq-2)", "var(--seq-3)", "var(--seq-4)", "var(--seq-5)"];
+  const binOf = v => { let i = 0; while (i < bins.length && v >= bins[i]) i++; return i; };
+  const W = Math.max(280, host.clientWidth), lab = 34, top = 4, bottom = 20;
+  const cw = (W - lab) / 24, ch = Math.min(22, Math.max(14, cw));
+  const H = top + ch * 7 + bottom;
+  const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Average channel busy by weekday and hour" });
+  DAYS.forEach((d, r) => s.append(svg("text", { x: lab - 6, y: top + r * ch + ch / 2 + 4, "text-anchor": "end", class: "tick" }, d)));
+  for (let h = 0; h < 24; h += 3) s.append(svg("text", { x: lab + h * cw + cw / 2, y: H - 5, "text-anchor": "middle", class: "tick" }, String(h).padStart(2, "0")));
+  for (let r = 0; r < 7; r++) for (let h = 0; h < 24; h++) {
+    const c = cells[r][h];
+    const rect = svg("rect", { x: lab + h * cw + 1, y: top + r * ch + 1, width: Math.max(1, cw - 2), height: ch - 2, rx: 2,
+      fill: c ? colors[binOf(c[0])] : "var(--empty)", tabindex: c ? 0 : -1 });
+    if (c) {
+      const text = [{ text: pct(c[0]) + " busy on average", value: true }, { text: `${DAYS[r]} ${String(h).padStart(2, "0")}:00–${String(h + 1).padStart(2, "0")}:00` }, { text: c[1] + (c[1] === 1 ? " hour" : " hours") + " of data" }];
+      rect.addEventListener("pointermove", e => { rect.setAttribute("stroke", "var(--text-primary)"); showTip(e.clientX, e.clientY, text); });
+      rect.addEventListener("pointerleave", () => { rect.removeAttribute("stroke"); hideTip(); });
+      rect.addEventListener("focus", () => { const b = rect.getBoundingClientRect(); showTip(b.right, b.top, text); });
+      rect.addEventListener("blur", hideTip);
+    }
+    s.append(rect);
+  }
+  const legend = el("div", { class: "legend" });
+  ["under 5%", "5–10%", "10–15%", "15–25%", "25% and over"].forEach((t, i) => {
+    const sw = el("span", { class: "sw" }); sw.style.background = colors[i];
+    legend.append(el("span", {}, sw, t));
+  });
+  const sw = el("span", { class: "sw" }); sw.style.background = "var(--empty)";
+  legend.append(el("span", {}, sw, "no data"));
+  return [s, legend];
+}
+
+function hbars(host, items) {
+  // items: [{label, value (% of time), sub, muted}], largest first
+  const W = Math.max(280, host.clientWidth), labW = Math.min(190, W * 0.42), row = 30, bar = 14;
+  const H = items.length * row + 4;
+  const maxV = Math.max(...items.map(i => i.value), 0.0001);
+  const vw = W - labW - 64;
+  const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "What fills the channel, as a share of all time" });
+  items.forEach((it, i) => {
+    const y0 = i * row + (row - bar) / 2;
+    s.append(svg("text", { x: 0, y: y0 + bar - 2, class: "dlabel" }, it.label));
+    const w = Math.max(2, it.value / maxV * vw);
+    const r = Math.min(4, w / 2);
+    // square at the baseline, 4px rounded data end
+    const d = `M${labW},${y0}H${labW + w - r}Q${labW + w},${y0} ${labW + w},${y0 + r}V${y0 + bar - r}Q${labW + w},${y0 + bar} ${labW + w - r},${y0 + bar}H${labW}Z`;
+    const p = svg("path", { d, fill: it.muted ? "var(--muted)" : "var(--series-1)", tabindex: 0 });
+    s.append(p);
+    s.append(svg("text", { x: labW + w + 6, y: y0 + bar - 2, class: "tick" }, pct(it.value)));
+    const text = [{ text: pct(it.value) + " of the time", value: true }, { text: it.label }, ...(it.sub ? [{ text: it.sub }] : [])];
+    const hit = svg("rect", { x: 0, y: i * row, width: W, height: row, fill: "transparent" });
+    hit.addEventListener("pointermove", e => { p.setAttribute("opacity", "0.8"); showTip(e.clientX, e.clientY, text); });
+    hit.addEventListener("pointerleave", () => { p.removeAttribute("opacity"); hideTip(); });
+    p.addEventListener("focus", () => { const b = p.getBoundingClientRect(); showTip(b.right, b.top, text); });
+    p.addEventListener("blur", hideTip);
+    s.append(hit);
+  });
+  return s;
+}
+
+function columns(host, counts, labels) {
+  const W = Math.max(280, host.clientWidth), H = 170, m = { l: 8, r: 8, t: 18, b: 22 };
+  const n = counts.length, slot = (W - m.l - m.r) / n, bw = Math.min(24, slot * 0.6);
+  const maxV = Math.max(...counts, 1), ih = H - m.t - m.b;
+  const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Packets by hops travelled" });
+  s.append(svg("line", { x1: m.l, x2: W - m.r, y1: m.t + ih, y2: m.t + ih, stroke: "var(--axis)", "stroke-width": 1 }));
+  const total = counts.reduce((a, b) => a + b, 0) || 1;
+  const maxI = counts.indexOf(Math.max(...counts));
+  counts.forEach((c, i) => {
+    const cx = m.l + slot * i + slot / 2, h = c / maxV * ih, x0 = cx - bw / 2, yb = m.t + ih;
+    s.append(svg("text", { x: cx, y: H - 6, "text-anchor": "middle", class: "tick" }, labels[i]));
+    if (c > 0) {
+      const r = Math.min(4, h / 2);
+      const d = `M${x0},${yb}V${yb - h + r}Q${x0},${yb - h} ${x0 + r},${yb - h}H${x0 + bw - r}Q${x0 + bw},${yb - h} ${x0 + bw},${yb - h + r}V${yb}Z`;
+      const p = svg("path", { d, fill: "var(--series-1)", tabindex: 0 });
+      s.append(p);
+      if (i === maxI) s.append(svg("text", { x: cx, y: yb - h - 5, "text-anchor": "middle", class: "dlabel" }, num(c)));
+      const text = [{ text: num(c) + " packets", value: true }, { text: (i === 0 ? "heard directly" : `${labels[i]} hop${i > 1 ? "s" : ""} away`) + `, ${Math.round(c / total * 100)}%` }];
+      const hit = svg("rect", { x: cx - slot / 2, y: m.t, width: slot, height: ih, fill: "transparent" });
+      hit.addEventListener("pointermove", e => { p.setAttribute("opacity", "0.8"); showTip(e.clientX, e.clientY, text); });
+      hit.addEventListener("pointerleave", () => { p.removeAttribute("opacity"); hideTip(); });
+      p.addEventListener("focus", () => { const b = p.getBoundingClientRect(); showTip(b.right, b.top, text); });
+      p.addEventListener("blur", hideTip);
+      s.append(hit);
+    }
+  });
+  return s;
+}
+
+// ---------- one place
+function tile(label, value, sub, cls) {
+  return el("div", { class: "tile" }, el("div", { class: "label", text: label }), el("div", { class: "value " + (cls || ""), text: value }), sub ? el("div", { class: "sub", text: sub }) : null);
+}
+function chartBox(title, sub) {
+  const plot = el("div", { class: "plot" });
+  const box = el("div", { class: "chart" }, el("h3", { text: title }), sub ? el("p", { class: "sub", text: sub }) : null, plot);
+  return [box, plot];
+}
+
+function renderPlace(g, src, gen, sampleS) {
+  const sec = el("section", { class: "place", "aria-label": g.place });
+  const now = gen;
+  const R = g.ranges[range] || {};
+  const t0 = RANGE_S[range] ? now - RANGE_S[range] : (g.first || now - 86400);
+  sec.append(el("h2", { text: g.place }));
+  const radio = [g.preset && g.preset.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, c => c.toUpperCase()), g.region].filter(Boolean).join(", ");
+  const metaBits = [`${g.name || g.id} (${g.id})`, radio, g.firmware && "firmware " + g.firmware.split(".").slice(0, 3).join("."),
+    g.first && "listening since " + day(g.first)].filter(Boolean);
+  const meta = el("p", { class: "meta", text: metaBits.join(" · ") });
+  if (src !== "stats.json") meta.append(" · ", el("a", { href: src, text: "source" }));
+  sec.append(meta);
+
+  if (!g.latest) { sec.append(el("p", { class: "empty", text: "No measurements yet. They start a minute after the gateway connects." })); return sec; }
+
+  // tiles
+  const L = g.latest, stale = now - L.ts > 3 * sampleS;
+  const hourly = g.hourly.filter(h => h[0] >= t0 - 3599);
+  const peak = hourly.reduce((b, h) => (!b || h[1] > b[1] ? h : b), null);
+  const coveredS = (R.samples || 0) * sampleS;
+  const perHour = coveredS ? R.rx / (coveredS / 3600) : null;
+  const unique = (R.rx || 0) - (R.dupes || 0);
+  const copies = unique > 0 ? R.rx / unique : null;
+  const tiles = el("div", { class: "tiles" },
+    tile("Busy now", pct(L.chutil), stale ? "last measured " + ago(L.ts, now) : "measured " + hm(L.ts), stale ? "warn" : ""),
+    tile("Average", pct(R.avg), "over " + dur(coveredS || 0) + " measured"),
+    tile("Busiest hour", peak ? pct(peak[1]) : "–", peak ? dayhm(peak[0]) : null),
+    tile("Packets heard per hour", perHour == null ? "–" : num(perHour), R.bad ? num(R.bad) + " garbled in range" : "none garbled"),
+    tile("Copies per packet", copies == null ? "–" : copies.toFixed(1) + "×", "relays repeating each packet"),
+    tile("Noise floor", L.noise == null ? "–" : Math.round(L.noise) + " dBm", "lower is quieter"));
+  sec.append(tiles);
+
+  // busy over time
+  const [b1, p1] = chartBox("Channel busy", range === "24h" ? "Average per 5 minutes." : "Average per hour.");
+  sec.append(b1);
+  const series = range === "24h" ? g.recent.filter(p => p[0] >= t0) : hourly.map(h => [h[0], h[1], h[2]]);
+  const step = range === "24h" ? 300 : 3600;
+  if (series.length) {
+    DRAWS.push(() => p1.append(lineChart(p1, series, t0, now, step)));
+    b1.append(tableView(["From", "Average busy", "Peak"], series.slice(-400).reverse().map(p => [dayhm(p[0]), pct(p[1]), pct(p[2])]), [0, 1, 1]));
+  } else p1.append(el("p", { class: "empty", text: "No measurements in this range." }));
+
+  const grid = el("div", { class: "grid2" });
+  sec.append(grid);
+
+  // what fills the air
+  const [b2, p2] = chartBox("What fills the air", "Share of all time the channel carried each kind of signal. The bars add up to the average.");
+  grid.append(b2);
+  if (coveredS && R.busy_s != null) {
+    const toPct = s => s / coveredS * 100;
+    const avgAir = R.heard ? R.decoded_s / R.heard : 0;
+    const types = (R.types || []).map(([p, c, a]) => ({ label: TYPE_NAMES[p] || p.replace(/_APP$/, "").replace(/_/g, " ").toLowerCase(), value: toPct(a), sub: num(c) + " packets, " + dur(a) + " on air" }));
+    types.sort((a, b) => b.value - a.value);
+    let items = types.slice(0, 6);
+    const rest = types.slice(6).reduce((a, t) => a + t.value, 0);
+    if (rest > 0) items.push({ label: "Other types", value: rest });
+    const dupS = (R.dupes || 0) * avgAir, txS = R.tx_s || 0;
+    items.push({ label: "Repeated copies", value: toPct(dupS), sub: num(R.dupes) + " copies relayed by other nodes" });
+    items.push({ label: "This gateway sending", value: toPct(txS), sub: dur(txS) + " on air" });
+    const known = items.reduce((a, i) => a + i.value, 0);
+    items.push({ label: "Not decoded", value: Math.max(0, toPct(R.busy_s) - known), muted: true, sub: "other channels, others' DMs, collisions, noise" });
+    items = items.filter(i => i.value > 0.005).sort((a, b) => b.value - a.value);
+    DRAWS.push(() => p2.append(hbars(p2, items)));
+    b2.append(tableView(["Signal", "Share of time"], items.map(i => [i.label, pct(i.value)]), [0, 1]));
+  } else p2.append(el("p", { class: "empty", text: "No measurements in this range." }));
+
+  // hops
+  const [b3, p3] = chartBox("How far packets travel", "Packets the gateway decoded, by relays (hops) taken to reach it.");
+  grid.append(b3);
+  const hops = (R.hops || []).slice(0, 8);
+  if (hops.some(c => c > 0)) {
+    const labels = ["direct", "1", "2", "3", "4", "5", "6", "7"];
+    DRAWS.push(() => p3.append(columns(p3, hops, labels)));
+    if (R.hops[8]) b3.append(el("p", { class: "note", text: num(R.hops[8]) + " packets without hop information." }));
+    b3.append(tableView(["Hops", "Packets"], hops.map((c, i) => [labels[i], num(c)]), [0, 1]));
+  } else p3.append(el("p", { class: "empty", text: "No packets decoded in this range." }));
+
+  // heatmap
+  const [b4, p4] = chartBox("When it is busy", "Average by weekday and hour, in your time zone.");
+  sec.append(b4);
+  const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => null));
+  const acc = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => [0, 0]));
+  for (const h of hourly) {
+    const d = new Date(h[0] * 1000), r = (d.getDay() + 6) % 7, hr = d.getHours();
+    acc[r][hr][0] += h[1]; acc[r][hr][1] += 1;
+  }
+  let any = false;
+  acc.forEach((row, r) => row.forEach((a, h) => { if (a[1]) { cells[r][h] = [a[0] / a[1], a[1]]; any = true; } }));
+  if (any) {
+    DRAWS.push(() => { const [hs, lg] = heatmap(p4, cells); p4.append(hs); p4.after(lg); });
+    const rows = [];
+    cells.forEach((row, r) => row.forEach((c, h) => { if (c) rows.push([DAYS[r], String(h).padStart(2, "0") + ":00", pct(c[0]), c[1]]); }));
+    b4.append(tableView(["Day", "Hour", "Average busy", "Hours of data"], rows, [0, 0, 1, 1]));
+  } else p4.append(el("p", { class: "empty", text: "No measurements in this range." }));
+
+  // nodes
+  const [b5, p5] = chartBox("Loudest nodes", "Nodes whose packets the gateway decoded, by time on air.");
+  sec.append(b5);
+  const nodes = R.nodes || [];
+  if (nodes.length) {
+    const maxA = Math.max(...nodes.map(n => n[3]), 0.001);
+    const t = el("table");
+    t.append(el("thead", {}, el("tr", {}, el("th", { text: "Node" }), el("th", { text: "Time on air" }), el("th", { class: "num", text: "Packets" }), el("th", { class: "num", text: "Avg hops" }), el("th", { class: "num", text: "Last heard" }))));
+    const tb = el("tbody");
+    for (const [id, name, c, a, h, last] of nodes) {
+      const meter = el("span", { class: "meter" }, el("span"));
+      meter.firstChild.style.width = Math.max(2, a / maxA * 100) + "%";
+      tb.append(el("tr", {}, el("td", { text: name ? `${name} (${id})` : id }), el("td", {}, meter, dur(a)), el("td", { class: "num", text: num(c) }), el("td", { class: "num", text: h == null ? "–" : h.toFixed(1) }), el("td", { class: "num", text: ago(last, now) })));
+    }
+    t.append(tb);
+    p5.append(el("div", { class: "tablewrap" }, t));
+  } else p5.append(el("p", { class: "empty", text: "No packets decoded in this range." }));
+  return sec;
+}
+
+// ---------- load and render
+async function load() {
+  document.querySelectorAll(".place").forEach(p => p.classList.add("loading"));
+  const results = await Promise.all(SOURCES.map(src => fetch(src, { cache: "no-cache" }).then(r => r.ok ? r.json() : Promise.reject(new Error(r.status))).then(d => ({ src, d })).catch(e => ({ src, err: e }))));
+  DATA = results;
+  render();
+}
+function render() {
+  const host = document.getElementById("places");
+  const out = [];
+  let newest = 0;
+  DRAWS = [];
+  for (const { src, d, err } of DATA) {
+    if (err) { out.push(el("p", { class: "empty", text: `Could not load ${src} (${err.message || err}).` })); continue; }
+    if (d.title && SOURCES.length === 1) { document.getElementById("title").textContent = d.title; document.title = d.title; }
+    newest = Math.max(newest, d.generated);
+    for (const g of d.gateways) out.push(renderPlace(g, src, d.generated, d.sample_s || 60));
+    if (!d.gateways.length) out.push(el("p", { class: "empty", text: "No gateways yet." }));
+  }
+  host.replaceChildren(...out);
+  for (const draw of DRAWS) draw();
+  document.getElementById("updated").textContent = newest ? "Updated " + hm(newest) + ", every 5 minutes" : "";
+  const srcs = document.getElementById("sources");
+  srcs.replaceChildren("Data: ");
+  SOURCES.forEach((s, i) => { if (i) srcs.append(", "); srcs.append(el("a", { href: s, text: s })); });
+}
+document.querySelectorAll("#ranges button").forEach(b => {
+  b.setAttribute("aria-pressed", String(b.dataset.r === range));
+  b.addEventListener("click", () => {
+    range = b.dataset.r;
+    document.querySelectorAll("#ranges button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    const u = new URL(location.href); u.searchParams.set("range", range); history.replaceState(null, "", u);
+    render();
+  });
+});
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>
