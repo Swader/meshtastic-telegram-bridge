@@ -1,0 +1,12 @@
+[Unit]
+Description=Meshtastic <-> Telegram bridge
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=%h/.config/meshtastic-telegram/env
+ExecStart=%h/meshtastic-telegram-bridge/.venv/bin/python -u %h/meshtastic-telegram-bridge/bridge.py
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target

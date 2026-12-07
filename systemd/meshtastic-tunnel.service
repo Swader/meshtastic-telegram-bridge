@@ -1,0 +1,15 @@
+# User unit on the bridge host: 127.0.0.2:4403 here -> a relay on relay-host's 127.0.0.1:4403.
+# relay-host is a Host entry in ~/.ssh/config with key login. Use one unit (and one
+# 127.0.0.x address) per remote node, and add it as place=node_id@127.0.0.2 in MESH_GATEWAYS.
+[Unit]
+Description=SSH tunnel to a remote Meshtastic relay
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 127.0.0.2:4403:127.0.0.1:4403 relay-host
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,18 @@
+# System unit for node_relay.py on the machine next to the node.
+# Change User and the paths. SupplementaryGroups must be able to open the node's
+# serial port: dialout on Debian and Ubuntu, uucp on Arch.
+[Unit]
+Description=Meshtastic node relay (serves a node's API on TCP for the Telegram bridge)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=mesh
+SupplementaryGroups=dialout
+EnvironmentFile=/home/mesh/meshtastic-relay/relay.env
+ExecStart=/home/mesh/meshtastic-relay/.venv/bin/python /home/mesh/meshtastic-relay/node_relay.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
