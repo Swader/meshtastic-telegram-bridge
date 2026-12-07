@@ -149,7 +149,13 @@ STATS_OUT_DIR=/var/www/mesh .venv/bin/python mesh_stats.py --node Home=192.168.1
 
 A node serves one API client at a time, so run either `mesh_stats.py` or the bridge for a node, not both.
 
-**Comparing meshes.** The page can show several deployments side by side: open it with `?src=` and a comma-separated list of `stats.json` addresses. Each bucket must allow cross-origin `GET` (a CORS rule) for this. If you run one, open an issue with your address.
+**Comparing meshes.** The page can show several deployments side by side: open it with `?src=` and a comma-separated list of `stats.json` addresses, for example `index.html?src=stats.json,https://other.example/dash/stats.json`. Each `stats.json` must be readable from other sites, which takes one CORS rule where it is hosted:
+
+- Cloudflare R2: in the bucket's Settings, under CORS policy, add `[{"AllowedOrigins": ["*"], "AllowedMethods": ["GET", "HEAD"], "MaxAgeSeconds": 86400}]`.
+- Amazon S3 and others: the same rule in the bucket's CORS configuration.
+- nginx: `add_header Access-Control-Allow-Origin *;` in the location that serves the folder.
+
+If you run one, open an issue with your address.
 
 ## Several gateways
 
