@@ -22,7 +22,7 @@ It is one Python file plus small helpers, runs as a systemd user service, and is
 - **Mentions:** a channel message naming your node, or replying to it, tags you in Telegram. Telegram notifies you of a tag even in a muted topic.
 - **Media:** photos, videos, voice messages and files are stripped of location and other metadata, uploaded to an S3-compatible bucket, and sent to the mesh as short links. This is optional.
 - **Several gateways:** nodes in different places can share one group. Each place gets its own topics, and a reply goes out from the gateway that heard the original.
-- **Channel dashboard:** a public page showing how busy the radio channel is at each gateway, what fills it, how far packets travel and which nodes are loudest. It keeps months of history, and others can run their own and compare. See [Channel dashboard](#channel-dashboard).
+- **Channel dashboard:** a public page showing how busy the radio channel is at each gateway, what fills it, how far packets travel and which nodes are loudest. It keeps months of history, and others can run their own and compare. It also runs without Telegram: [set it up for your node](docs/dashboard.md), or hand that page to an AI agent.
 - **Remote nodes:** `node_relay.py` serves a node plugged into another machine (USB or the same LAN), so one bridge can serve nodes in several places.
 - **Reconnects** to the node and to Telegram on its own. It finds a node whose IP changed by scanning the LAN for its node ID, and posts in 🛰 Gateway only about outages longer than a few minutes.
 
@@ -94,7 +94,9 @@ All of these go in `~/.config/meshtastic-telegram/env`.
 | `MESH_STATS` | `0` turns off channel statistics (on by default; collecting sends nothing over the air). |
 | `STATS_S3_PREFIX` | Publish the dashboard to the media bucket under this prefix, e.g. `dash/`. Uses `MEDIA_S3_*` unless `STATS_S3_ENDPOINT`, `STATS_S3_BUCKET`, `STATS_S3_KEY` and `STATS_S3_SECRET` are set. |
 | `STATS_OUT_DIR` | Or write the dashboard to this folder, for any web server. |
+| `STATS_S3_REGION` | The bucket's region for signing: `auto` (default) for R2, the real region for AWS S3 or Backblaze B2. |
 | `STATS_TITLE`, `STATS_HIDE_NAMES` | The dashboard's title; `1` lists nodes by ID only. |
+| `STATS_NODES` | Only for `mesh_stats.py` on its own: `Place=host` entries separated by commas, where host is an IP or `serial:/dev/...`. |
 | `STATS_SAMPLE_S`, `STATS_PUBLISH_S`, `STATS_KEEP_DAYS`, `STATS_DB` | Sample every 60 s, publish every 300 s, keep per-packet rows 400 days (minute samples are kept), and the database path. |
 
 ## Using it
@@ -146,6 +148,8 @@ Publish it by setting `STATS_S3_PREFIX=dash/` (the page is then at `MEDIA_BASE_U
 ```bash
 STATS_OUT_DIR=/var/www/mesh .venv/bin/python mesh_stats.py --node Home=192.168.1.20 --node Cabin=serial:/dev/ttyACM0
 ```
+
+[docs/dashboard.md](docs/dashboard.md) covers the whole setup: finding the node, a systemd service (`systemd/meshtastic-stats.service` with `stats.env.example`), publishing to a folder or an R2 bucket, and what to do with what you see. It also has a prompt to hand to an AI agent, and rules for that agent.
 
 A node serves one API client at a time, so run either `mesh_stats.py` or the bridge for a node, not both.
 

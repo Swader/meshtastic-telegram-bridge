@@ -90,5 +90,14 @@ out = os.environ["STATS_OUT_DIR"]
 check(json.load(open(os.path.join(out, "stats.json")))["gateways"][0]["id"] == "!a1b2c3d4", "stats.json written")
 check(b"Mesh channel use" in open(os.path.join(out, "index.html"), "rb").read(), "dashboard page copied")
 
+print("E. running on its own")
+check(ms.parse_nodes(["Home=192.168.1.20", " serial:/dev/ttyACM0 ", ""]) ==
+      [("Home", "192.168.1.20"), ("Node 2", "serial:/dev/ttyACM0")], "STATS_NODES entries, with and without a place")
+regions = []
+ms.s3put.put = lambda *a, **k: regions.append(k.get("region"))
+ms.Publisher(store, out_dir="", s3={"ENDPOINT": "https://s3.example", "BUCKET": "b", "KEY": "k", "SECRET": "s"},
+             prefix="dash/", region="eu-central-1").publish_once()
+check(regions == ["eu-central-1", "eu-central-1"], f"uploads signed for the bucket's region: {regions}")
+
 print("\nRESULT", "PASS" if not FAILS else f"FAIL {len(FAILS)}: {FAILS}", flush=True)
 sys.exit(1 if FAILS else 0)

@@ -1,0 +1,12 @@
+[Unit]
+Description=Meshtastic channel-use dashboard (collector only, no Telegram)
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=%h/.config/meshtastic-stats/env
+ExecStart=%h/meshtastic-telegram-bridge/.venv/bin/python -u %h/meshtastic-telegram-bridge/mesh_stats.py
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target

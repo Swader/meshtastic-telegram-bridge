@@ -17,6 +17,7 @@ folder and/or uploaded to an S3-compatible bucket, every few minutes.
 
 bridge.py runs this for its gateways. To run it without the Telegram bridge:
   python mesh_stats.py --node Home=192.168.1.20 [--node Cabin=serial:/dev/ttyACM0]
+or list the nodes in STATS_NODES="Home=192.168.1.20,Cabin=serial:/dev/ttyACM0".
 A node serves one API client at a time, so run either this or the bridge for a node.
 Settings come from the environment (STATS_*, see README.md).
 """
@@ -49,6 +50,7 @@ S3_PREFIX = env("STATS_S3_PREFIX")  # e.g. "dash/": upload stats.json and index.
 S3 = {k: env(f"STATS_S3_{k}") or env(f"MEDIA_S3_{k}")
       for k in ("ENDPOINT", "KEY", "SECRET")}
 S3["BUCKET"] = env("STATS_S3_BUCKET") or env("MEDIA_BUCKET")
+S3_REGION = env("STATS_S3_REGION") or "auto"  # "auto" for Cloudflare R2; the bucket's region elsewhere
 HIDE_NAMES = env("STATS_HIDE_NAMES") in ("1", "true", "yes")
 TITLE = env("STATS_TITLE", "Mesh channel use")
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard", "index.html")
@@ -310,8 +312,8 @@ class Publisher:
     """Writes stats.json and the dashboard page every PUBLISH_S seconds."""
 
     def __init__(self, store, out_dir=OUT_DIR, s3=S3, prefix=S3_PREFIX, every=PUBLISH_S,
-                 hide_names=HIDE_NAMES, title=TITLE):
-        self.store, self.out_dir, self.every = store, out_dir, every
+                 hide_names=HIDE_NAMES, title=TITLE, region=S3_REGION):
+        self.store, self.out_dir, self.every, self.region = store, out_dir, every, region
         self.s3 = s3 if prefix and all(s3.values()) else None
         self.prefix, self.hide_names, self.title = prefix, hide_names, title
         self.page_sent = None  # (page bytes, when) last uploaded
@@ -357,7 +359,8 @@ class Publisher:
         if self.s3:
             put = lambda key, data, ctype: s3put.put(
                 self.s3["ENDPOINT"], self.s3["BUCKET"], self.s3["KEY"], self.s3["SECRET"],
-                self.prefix + key, data, ctype, {"cache-control": "public, max-age=60"})
+                self.prefix + key, data, ctype, {"cache-control": "public, max-age=60"},
+                region=self.region)
             put("stats.json", body, "application/json")
             # The page rarely changes; send it when it does, and daily so a bucket
             # lifecycle rule never deletes it.
@@ -411,12 +414,27 @@ def run_node(store, place, host, stop):
         delay = min(delay * 2, 300)
 
 
+def parse_nodes(items):
+    """["Home=192.168.1.20", "serial:/dev/ttyACM0"] -> [("Home", "192.168.1.20"), ("Node 2", ...)]."""
+    nodes = []
+    for item in (x.strip() for x in items if x and x.strip()):
+        place, sep, host = item.partition("=")
+        if not sep:
+            place, host = f"Node {len(nodes) + 1}", item
+        nodes.append((place.strip(), host.strip()))
+    return nodes
+
+
 def main():
     ap = argparse.ArgumentParser(description="Collect and publish Meshtastic channel-use stats.")
-    ap.add_argument("--node", action="append", required=True, metavar="PLACE=HOST",
-                    help="a node: place name, then an IP/hostname or serial:/dev/...")
+    ap.add_argument("--node", action="append", metavar="PLACE=HOST",
+                    help="a node: place name, then an IP/hostname or serial:/dev/... "
+                         "(default: the comma-separated STATS_NODES)")
     ap.add_argument("--once", action="store_true", help="publish once from the database and exit")
     args = ap.parse_args()
+    nodes = parse_nodes(args.node or env("STATS_NODES").split(","))
+    if not nodes and not args.once:
+        ap.error("no nodes: pass --node PLACE=HOST or set STATS_NODES")
     logging.basicConfig(level=env("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     store = Store()
@@ -425,10 +443,8 @@ def main():
         pub_.publish_once()
         return
     stop = threading.Event()
-    for item in args.node:
-        place, _, host = item.partition("=")
-        threading.Thread(target=run_node, args=(store, place.strip(), host.strip(), stop),
-                         daemon=True).start()
+    for place, host in nodes:
+        threading.Thread(target=run_node, args=(store, place, host, stop), daemon=True).start()
     log.info("stats in %s; publishing to %s", store.path, pub_.describe())
     if pub_.enabled:
         pub_.start()
