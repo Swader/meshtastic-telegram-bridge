@@ -58,9 +58,10 @@ gw.sample(stats(10.0, 100, 10, 1000)["decoded"]["telemetry"]["localStats"], t)
 gw.sample(stats(14.0, 130, 16, 1060)["decoded"]["telemetry"]["localStats"], t + 60)
 gw.sample(stats(14.0, 131, 16, 1065)["decoded"]["telemetry"]["localStats"], t + 65)  # a second answer
 gw.sample(stats(12.0, 5, 1, 30)["decoded"]["telemetry"]["localStats"], t + 120)        # rebooted
+gw.sample(stats(30.0, 9, 2, 60)["decoded"]["telemetry"]["localStats"], t + 150)         # pushed by the node, 30 s later
 gw.sample(stats(12.0, 25, 4, 3000)["decoded"]["telemetry"]["localStats"], t + 2000)    # after a long gap
 d = store.q("SELECT ts - ?, d_rx, d_dupe FROM samples ORDER BY ts", (t,))
-check(d == [(0, None, None), (60, 30, 6), (120, 5, 1), (2000, None, None)], f"deltas {d}")
+check(d == [(0, None, None), (60, 30, 6), (120, 5, 1), (2000, None, None)], f"deltas, extra answers skipped {d}")
 gw.on_packet(stats(9.0, 30, 5, 3060), Iface())
 check(store.q("SELECT COUNT(*) FROM samples")[0][0] == 5, "a LocalStats answer from the node is a sample")
 check(store.q("SELECT COUNT(*) FROM packets")[0][0] == 3, "...and not a heard packet")

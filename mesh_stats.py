@@ -217,8 +217,8 @@ class GatewayStats:
             self.named[num] = now
 
     def sample(self, s, now):
-        if self.prev and now - self.prev[0] < SAMPLE_S / 3:
-            return  # a second answer to the same request
+        if self.prev and now - self.prev[0] < SAMPLE_S * 3 / 4:
+            return  # a second answer, or stats the node sent on its own between our requests
         counters = tuple(int(s.get(k) or 0) for k in COUNTERS)
         uptime = int(s.get("uptimeSeconds") or 0)
         deltas = (None,) * len(counters)
